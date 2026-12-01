@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 680" width="1100" height="680">
+  <defs>
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6B7280"/>
+    </marker>
+    <marker id="arrowSteel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6497BD"/>
+    </marker>
+    <marker id="arrowSage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#5D997B"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1100" height="680" rx="16" fill="#161B22"/>
+
+  <!-- Header -->
+  <text x="40" y="44" font-family="'Segoe UI', sans-serif" font-size="22" font-weight="800" fill="#F1F5F9">FileFlow v1.0.4 — System Architecture</text>
+  <text x="40" y="68" font-family="'Segoe UI', sans-serif" font-size="13" fill="#94A3B8">100% Offline Desktop Hybrid Modular Monolith (PyWebView + FastAPI + Watchdog + SQLite)</text>
+
+  <!-- Layer 1: Desktop UI & Native Shell -->
+  <rect x="40" y="92" width="1020" height="118" rx="12" fill="#20263B" stroke="#556491" stroke-width="1.4"/>
+  <text x="60" y="118" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#B2C0E6" letter-spacing="0.6">DESKTOP FRONTEND &amp; NATIVE SHELL</text>
+
+  <rect x="60" y="132" width="460" height="62" rx="8" fill="#121722" stroke="#475580"/>
+  <text x="80" y="158" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">React 18 + TypeScript UI (Vite)</text>
+  <text x="80" y="179" font-family="'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">Rules • Folders • Duplicate Finder • Simulator • Audit Logs</text>
+
+  <rect x="550" y="132" width="240" height="62" rx="8" fill="#121722" stroke="#475580"/>
+  <text x="570" y="158" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">PyWebView Shell</text>
+  <text x="570" y="179" font-family="'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">System Tray • Single Instance Mutex</text>
+
+  <rect x="810" y="132" width="230" height="62" rx="8" fill="#121722" stroke="#475580"/>
+  <text x="830" y="158" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">Win32 Native Pickers</text>
+  <text x="830" y="179" font-family="'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">ctypes (shell32 / comdlg32)</text>
+
+  <!-- Arrow UI -> API -->
+  <line x1="290" y1="210" x2="290" y2="246" stroke="#6497BD" stroke-width="2" marker-end="url(#arrowSteel)"/>
+  <text x="304" y="233" font-family="'Cascadia Code', monospace" font-size="11" fill="#89B6D6">HTTP REST (127.0.0.1) + X-FileFlow-Token</text>
+
+  <!-- Layer 2: Security & API Gateway -->
+  <rect x="40" y="250" width="1020" height="94" rx="12" fill="#192B24" stroke="#498066" stroke-width="1.4"/>
+  <text x="60" y="275" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#98CBB2" letter-spacing="0.6">SECURITY MIDDLEWARE &amp; FASTAPI SERVER</text>
+
+  <rect x="60" y="288" width="310" height="42" rx="8" fill="#121722" stroke="#3F6E58"/>
+  <text x="215" y="314" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Host Header &amp; CORS Guard (DNS Rebinding)</text>
+
+  <rect x="390" y="288" width="320" height="42" rx="8" fill="#121722" stroke="#3F6E58"/>
+  <text x="550" y="314" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">TokenAuthMiddleware (32-Byte Ephemeral)</text>
+
+  <rect x="730" y="288" width="310" height="42" rx="8" fill="#121722" stroke="#3F6E58"/>
+  <text x="885" y="314" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Pydantic v2 + System Root &amp; Scan Locks</text>
+
+  <!-- Arrows API -> Core -->
+  <line x1="250" y1="344" x2="250" y2="380" stroke="#6497BD" stroke-width="2" marker-end="url(#arrowSteel)"/>
+  <line x1="820" y1="344" x2="820" y2="380" stroke="#6497BD" stroke-width="2" marker-end="url(#arrowSteel)"/>
+
+  <!-- Layer 3: Core Automation & Duplicate Engines -->
+  <rect x="40" y="384" width="640" height="150" rx="12" fill="#182936" stroke="#4B7DA3" stroke-width="1.4"/>
+  <text x="60" y="410" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#9AC4E3" letter-spacing="0.6">REAL-TIME AUTOMATION ENGINE</text>
+
+  <rect x="60" y="424" width="180" height="92" rx="8" fill="#121722" stroke="#416D8F"/>
+  <text x="150" y="452" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#F1F5F9">Watchdog</text>
+  <text x="150" y="472" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">Directory Observer</text>
+  <text x="150" y="490" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">+ File Lock Debouncer</text>
+
+  <line x1="240" y1="470" x2="268" y2="470" stroke="#6497BD" stroke-width="2" marker-end="url(#arrowSteel)"/>
+
+  <rect x="272" y="424" width="190" height="92" rx="8" fill="#121722" stroke="#416D8F"/>
+  <text x="367" y="452" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#F1F5F9">RuleEngine</text>
+  <text x="367" y="472" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">PDF / EXIF / Text / Sys</text>
+  <text x="367" y="490" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">ReDoS-Safe Regex</text>
+
+  <line x1="462" y1="470" x2="490" y2="470" stroke="#6497BD" stroke-width="2" marker-end="url(#arrowSteel)"/>
+
+  <rect x="494" y="424" width="166" height="92" rx="8" fill="#121722" stroke="#416D8F"/>
+  <text x="577" y="452" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#F1F5F9">ActionDispatcher</text>
+  <text x="577" y="472" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">Move, Copy, Zip, Exec</text>
+  <text x="577" y="490" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">Traversal &amp; Shell Guard</text>
+
+  <!-- Duplicate Finder Box -->
+  <rect x="700" y="384" width="360" height="150" rx="12" fill="#252036" stroke="#6D5E94" stroke-width="1.4"/>
+  <text x="720" y="410" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#C4B6E0" letter-spacing="0.6">4-STAGE DUPLICATE FINDER</text>
+
+  <rect x="720" y="424" width="320" height="92" rx="8" fill="#121722" stroke="#5E5180"/>
+  <text x="740" y="448" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">1. Exact File Size Grouping</text>
+  <text x="740" y="466" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">2. Head + Tail 8KB Sample Hash</text>
+  <text x="740" y="484" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">3. Parallel Full SHA-256 Checksum</text>
+  <text x="740" y="502" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#8EC4A8">4. Bit-for-Bit Binary Verification</text>
+
+  <!-- Arrows Core -> Storage -->
+  <line x1="367" y1="534" x2="367" y2="566" stroke="#6B7280" stroke-width="2" marker-end="url(#arrowMuted)"/>
+  <line x1="577" y1="534" x2="577" y2="566" stroke="#5D997B" stroke-width="2" marker-end="url(#arrowSage)"/>
+  <line x1="880" y1="534" x2="880" y2="566" stroke="#5D997B" stroke-width="2" marker-end="url(#arrowSage)"/>
+
+  <!-- Layer 4: Persistence & Windows OS -->
+  <rect x="40" y="570" width="480" height="82" rx="12" fill="#1E2430" stroke="#4B5565" stroke-width="1.4"/>
+  <text x="60" y="598" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">SQLite3 Persistence (%APPDATA%\FileFlowData\fileflow.db)</text>
+  <text x="60" y="622" font-family="'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">Tables: rules • monitored_folders • processed_files (loop guard) • audit_logs (12h retention)</text>
+
+  <rect x="540" y="570" width="520" height="82" rx="12" fill="#1E2430" stroke="#4B5565" stroke-width="1.4"/>
+  <text x="560" y="598" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">Windows Local Filesystem &amp; Recycle Bin</text>
+  <text x="560" y="622" font-family="'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">Non-destructive send2trash deletion • Collision counter renaming • Zero cloud uploads</text>
+</svg>

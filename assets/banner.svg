@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+  <defs>
+    <linearGradient id="bgGradNatural" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#161B22"/>
+      <stop offset="100%" stop-color="#212834"/>
+    </linearGradient>
+    <linearGradient id="pillGradNatural" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4B5D8F"/>
+      <stop offset="100%" stop-color="#3E7494"/>
+    </linearGradient>
+    <linearGradient id="flowLineNatural" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#586A9C" stop-opacity="0.35"/>
+      <stop offset="50%" stop-color="#5B8FB3" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#589476" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="18" fill="url(#bgGradNatural)"/>
+
+  <!-- Left Content -->
+  <g transform="translate(72, 72)">
+    <rect x="0" y="0" width="182" height="28" rx="14" fill="#283142" stroke="#475569" stroke-width="1"/>
+    <text x="91" y="19" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#B4C2DC" letter-spacing="0.8">WINDOWS DESKTOP • v1.0.4</text>
+
+    <text x="0" y="88" font-family="'Segoe UI', sans-serif" font-size="54" font-weight="800" fill="#F1F5F9" letter-spacing="-1">FileFlow</text>
+    <text x="0" y="128" font-family="'Segoe UI', sans-serif" font-size="19" fill="#CBD5E1">Tame folder chaos forever with zero-cloud</text>
+    <text x="0" y="155" font-family="'Segoe UI', sans-serif" font-size="19" fill="#CBD5E1">rule automation &amp; bit-for-bit deduplication.</text>
+
+    <!-- Bottom Tech Strip -->
+    <g transform="translate(0, 186)">
+      <rect x="0" y="0" width="114" height="30" rx="6" fill="url(#pillGradNatural)"/>
+      <text x="57" y="20" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#F8FAFC">MIT Open Source</text>
+
+      <text x="132" y="20" font-family="'Cascadia Code', Consolas, monospace" font-size="12" fill="#94A3B8">Python + FastAPI + React + SQLite</text>
+    </g>
+  </g>
+
+  <!-- Right Visual Workflow Graphic -->
+  <g transform="translate(650, 56)">
+    <!-- Background Card -->
+    <rect x="0" y="0" width="484" height="248" rx="16" fill="#11161F" stroke="#333C4D" stroke-width="1.2"/>
+
+    <!-- Incoming Unsorted Files -->
+    <g transform="translate(26, 36)">
+      <rect x="0" y="0" width="124" height="42" rx="8" fill="#1C2330" stroke="#3E495C"/>
+      <text x="14" y="26" font-family="'Cascadia Code', monospace" font-size="12" fill="#D98B82">invoice_99.pdf</text>
+
+      <rect x="0" y="64" width="124" height="42" rx="8" fill="#1C2330" stroke="#3E495C"/>
+      <text x="14" y="90" font-family="'Cascadia Code', monospace" font-size="12" fill="#76A8C9">IMG_4821.jpg</text>
+
+      <rect x="0" y="128" width="124" height="42" rx="8" fill="#1C2330" stroke="#3E495C"/>
+      <text x="14" y="154" font-family="'Cascadia Code', monospace" font-size="12" fill="#CFA863">dup_copy.zip</text>
+    </g>
+
+    <!-- Flow Connectors -->
+    <path d="M150 57 C195 57, 195 124, 224 124" fill="none" stroke="url(#flowLineNatural)" stroke-width="2.2"/>
+    <path d="M150 121 C185 121, 195 124, 224 124" fill="none" stroke="url(#flowLineNatural)" stroke-width="2.2"/>
+    <path d="M150 185 C195 185, 195 124, 224 124" fill="none" stroke="url(#flowLineNatural)" stroke-width="2.2"/>
+
+    <!-- Center Engine Node -->
+    <g transform="translate(224, 84)">
+      <rect x="0" y="0" width="84" height="80" rx="16" fill="url(#pillGradNatural)" stroke="#6C82B5" stroke-width="1"/>
+      <path d="M46 18 L34 40 L43 40 L39 60 L54 36 L44 36 Z" fill="#F1F5F9"/>
+    </g>
+
+    <!-- Outgoing Sorted Folders -->
+    <path d="M308 124 C338 124, 338 57, 366 57" fill="none" stroke="#589476" stroke-width="2.2"/>
+    <path d="M308 124 C338 124, 338 121, 366 121" fill="none" stroke="#5B8FB3" stroke-width="2.2"/>
+    <path d="M308 124 C338 124, 338 185, 366 185" fill="none" stroke="#7E6FA1" stroke-width="2.2"/>
+
+    <g transform="translate(366, 36)">
+      <rect x="0" y="0" width="96" height="42" rx="8" fill="#1C3128" stroke="#4D8268"/>
+      <text x="48" y="26" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#9ED0B6">/Invoices</text>
+
+      <rect x="0" y="64" width="96" height="42" rx="8" fill="#1A2C3B" stroke="#4B7B9E"/>
+      <text x="48" y="90" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#A3CBE6">/Photos</text>
+
+      <rect x="0" y="128" width="96" height="42" rx="8" fill="#262034" stroke="#6B5E8A"/>
+      <text x="48" y="154" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#C7BCE0">Recycle Bin</text>
+    </g>
+  </g>
+</svg>

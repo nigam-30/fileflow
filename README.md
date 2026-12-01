@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./assets/banner.png" alt="FileFlow Banner" width="900" style="border-radius: 14px;" />
+  <img src="./assets/banner.svg" alt="FileFlow Banner" width="900" style="border-radius: 14px;" />
 </div>
 
 # FileFlow 📂⚡
@@ -23,7 +23,7 @@
 - **What it is:** A free, open-source, 100% offline Windows desktop app that automatically organizes your messy folders (`Downloads`, `Desktop`, etc.) in real time.
 - **How it works:** Set up custom rules once (by file extension, PDF text, image EXIF dates, or regex) and FileFlow auto-renames, sorts, compresses, or cleans up files in the background.
 - **Standout features:** Ultra-fast 4-stage byte-for-byte duplicate finder, live dry-run rule simulator, safe Recycle Bin deletion, and zero cloud/account requirements.
-- **Get started(For Users):** Grab `FileFlow-Setup-v1.0.3.exe` from **[Releases](https://github.com/nigam-30/fileflow/releases)**—no Python or terminal setup needed.
+- **Get started(For Users):** Grab `FileFlow-Setup-v1.0.4.exe` from **[Releases](https://github.com/nigam-30/fileflow/releases)**—no Python or terminal setup needed.
 -  **Get started (For Developers):** Clone the repo, install Python (`requirements.txt`) & React (`npm run build`) dependencies, and run `python run.py`—see **[Building & Running from Source](#%EF%B8%8F-building--running-from-source-for-developers)**.
 
 ## 😫 The Problem: The Chaos & Endless Clutter
@@ -147,35 +147,46 @@ With FileFlow active, the exact same cluttered directory is transformed into a c
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ Architecture & Reactive Workflow
 
 <div align="center">
-  <img src="./assets/architecture_workflow.png" alt="FileFlow System Architecture & Workflow" width="950" style="border-radius: 12px; margin: 16px 0; box-shadow: 0 8px 24px rgba(0,0,0,0.4);" />
+  <img src="./assets/architecture_workflow.svg" alt="FileFlow System Architecture & Reactive Workflow" width="100%" style="border-radius: 14px; margin: 16px 0; box-shadow: 0 10px 30px rgba(0,0,0,0.12);" />
   <p><em><b>System Architecture & Reactive Workflow.</b> Decoupled local daemon, Win32 kernel event observer, temporal debouncer, multimodal extractors, deterministic rule engine, and progressive 4-stage deduplication engine.</em></p>
 </div>
 
-FileFlow combines a high-performance Python engine with a modern, reactive user interface:
+### ⚡ Primary Event-Driven Organization Pipeline
 
-| Layer | Technologies |
-|---|---|
-| **Core Automation Engine** | Python 3.11+, FastAPI, Uvicorn, Watchdog |
-| **System Tray & Memory** | Pystray, Psutil, Windows Win32 API (`EmptyWorkingSet`) |
-| **Document & Media Parsers** | PyPDF, Pillow, Send2Trash |
-| **Frontend UI** | React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons |
-| **Desktop Wrapper** | PyWebView (Microsoft Edge WebView2 Engine) |
-| **Database** | SQLite3 (stored persistently in `%APPDATA%\FileFlowData`) |
-| **Installer** | Inno Setup 6 (Single-file Windows Setup with native uninstaller) |
+FileFlow's core engine operates on a non-blocking, reactive event loop designed to handle rapid bursts of filesystem changes with zero lock contention:
+
+1. **Directory Watcher (`watchdog` + Win32 API)**: Continuously listens to Windows kernel events via `ReadDirectoryChangesW` on an isolated, non-blocking OS thread, intercepting `Created` and `Moved` filesystem events in real time.
+2. **Debounce & Locks (Quiescence Coordinator)**: Enforces a 1,000 ms sliding window debounce buffer with 5-phase file handle polling to guarantee file write completion before touching files, eliminating sharing violations during active multi-part downloads.
+3. **Multimodal Extract (Deep Metadata Inspection)**: Ingests the quiescent file and compiles a normalized attribute dictionary (`var_dict`):
+   - **System Properties**: Filename stem, file extension, byte size, creation timestamp, and modification date.
+   - **Document Streams**: Deep PDF full-text, author metadata, and document title extraction via `pypdf`.
+   - **Media Metadata**: Camera model, ISO, shutter speed, and EXIF dates via `Pillow`.
+4. **Rule Engine (Condition Evaluator)**: Matches the extracted token dictionary against user-defined compound Boolean logic (`ALL` / `ANY`), regex named group tokens, and recursive loop-prevention guards.
+5. **Action Dispatcher (Safe Filesystem Execution)**: Executes deterministic filesystem operations with custom path formatting (e.g., `{created_year}`), collision mitigation (`Counter`, `Skip`), and safe deletions directly to the Windows Recycle Bin using `send2trash`.
+
+---
+
+### 🏛️ Subsystem Layer Breakdown
+
+| Subsystem | Components & Responsibilities | Key Technologies |
+|---|---|---|
+| **Presentation & Shell Layer** | Decoupled desktop monolith with Edge WebView2 loopback IPC, single-instance guard via Named Win32 Mutex, native ctypes folder dialog integration, 32-byte secret `X-API-Token` authentication, and OS working set memory trimming (`psapi.dll EmptyWorkingSet`). | React 18, TypeScript, Tailwind CSS, Edge WebView2, Win32 API |
+| **Persistence & Database Layer** | Embedded SQLite 3 database running in Write-Ahead Logging (WAL) mode under `%APPDATA%\FileFlowData\fileflow.db`. Manages JSON rule structures, monitored directory registry, mtime/hash cycle immunity, and real-time audit logs with 12-hour automated background pruning. | SQLite 3 (WAL Mode), Python `sqlite3` |
+| **Progressive 4-Stage Deduplication** | High-throughput candidate pruning pipeline: **S1** Exact File Size Bucketing *(prunes >95% instantly)* &rarr; **S2** Head + Tail 8KB Dual Sample Hash across a 16-thread pool &rarr; **S3** Full parallel SHA-256 chunked streaming &rarr; **S4** Bit-for-bit binary validation ensuring zero false positive collisions. | Multi-threading, SHA-256, Bitwise IO |
 
 ---
 
 ## 💾 Download & Install (For End Users)
 
 > [!IMPORTANT]
-> The pre-compiled Windows executable (`FileFlow-Setup-v1.0.3.exe`) is readily available in the **[Releases Section](https://github.com/nigam-30/fileflow/releases)**! 
+> The pre-compiled Windows executable (`FileFlow-Setup-v1.0.4.exe`) is readily available in the **[Releases Section](https://github.com/nigam-30/fileflow/releases)**! 
 > Zero technical knowledge required — you do **not** need to install Python, Node.js, or run any terminal commands.
 
 1. Go directly to the **[Releases](https://github.com/nigam-30/fileflow/releases)** page on GitHub.
-2. Under the latest release assets, download **`FileFlow-Setup-v1.0.3.exe`**.
+2. Under the latest release assets, download **`FileFlow-Setup-v1.0.4.exe`**.
 3. Run the installer and launch FileFlow! It will run as a native desktop application.
 
 ---
@@ -268,7 +279,7 @@ iscc installer/FileFlow.iss
 The compiled standalone executable and installer will be ready in:
 ```text
 dist/FileFlow/FileFlow.exe
-dist/FileFlow-Setup-v1.0.3.exe
+dist/FileFlow-Setup-v1.0.4.exe
 ```
 
 ---

@@ -12,6 +12,11 @@ class MediaExtractor(BaseExtractor):
     def extract(self, file_path: str) -> Dict[str, Any]:
         if not os.path.exists(file_path):
             return {}
+        try:
+            if os.path.getsize(file_path) > 100 * 1024 * 1024:  # 100 MB cap
+                return {}
+        except OSError:
+            return {}
 
         results: Dict[str, Any] = {
             "image.width": 0,
@@ -25,6 +30,7 @@ class MediaExtractor(BaseExtractor):
 
         try:
             from PIL import Image, ExifTags
+            Image.MAX_IMAGE_PIXELS = 50_000_000  # Mitigate decompression bombs
             with Image.open(file_path) as img:
                 w, h = img.size
                 results["image.width"] = w

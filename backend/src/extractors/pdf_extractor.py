@@ -9,6 +9,11 @@ class PdfExtractor(BaseExtractor):
     def extract(self, file_path: str) -> Dict[str, Any]:
         if not os.path.exists(file_path):
             return {}
+        try:
+            if os.path.getsize(file_path) > 50 * 1024 * 1024:  # 50 MB cap
+                return {}
+        except OSError:
+            return {}
 
         results: Dict[str, Any] = {
             "pdf.title": "",
@@ -38,7 +43,7 @@ class PdfExtractor(BaseExtractor):
                 if text:
                     extracted_text.append(text)
             
-            full_text = "\n".join(extracted_text)
+            full_text = "\n".join(extracted_text)[:262144]  # Cap at 256 KB
             results["content.text"] = full_text
         except Exception:
             pass

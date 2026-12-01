@@ -7,7 +7,7 @@ import urllib.parse
 import ctypes
 from ctypes import wintypes
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Body, Request
+from fastapi import FastAPI, HTTPException, Body, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
@@ -64,7 +64,32 @@ class OPENFILENAMEW(ctypes.Structure):
         ("FlagsEx", wintypes.DWORD),
     ]
 
-app = FastAPI(title="FileFlow Automation Engine", version="1.0.3")
+app = FastAPI(title="FileFlow Automation Engine", version="1.0.4")
+
+_duplicate_scan_lock = threading.Lock()
+
+def _is_restricted_dir(path: str) -> bool:
+    real_path = os.path.abspath(os.path.realpath(path))
+    # Block filesystem drive roots (e.g. C:\) from recursive scans/watches
+    drive, tail = os.path.splitdrive(real_path)
+    if tail in ("", "\\", "/"):
+        return True
+    restricted_roots = []
+    for env_var in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)"):
+        val = os.environ.get(env_var)
+        if val:
+            restricted_roots.append(val)
+    app_data = os.environ.get("APPDATA")
+    if app_data:
+        restricted_roots.append(os.path.join(app_data, "FileFlowData"))
+    for root in restricted_roots:
+        try:
+            abs_root = os.path.abspath(os.path.realpath(root))
+            if os.path.commonpath([abs_root, real_path]) == abs_root:
+                return True
+        except ValueError:
+            continue
+    return False
 
 # Security: Per-session API Authentication Token
 API_TOKEN: Optional[str] = None
@@ -92,34 +117,34 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Enforce API Authentication Token on all /api/ endpoints
+# Enforce Host header validation (DNS rebinding protection), security headers, and API token auth
 class TokenAuthMiddleware(BaseHTTPMiddleware):
+    ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1", "testserver"}
+
     async def dispatch(self, request: Request, call_next):
-        path = request.url.path
-        # Exclude static assets and root page from authentication
-        if not path.startswith("/api/"):
-            return await call_next(request)
-
-        # Allow disabling auth for test suites or specific headless runs
-        if os.environ.get("FILEFLOW_DISABLE_AUTH") == "1":
-            return await call_next(request)
-
-        # Allow CORS preflight requests
-        if request.method == "OPTIONS":
-            return await call_next(request)
-
-        expected_token = get_or_create_api_token()
-        token = request.headers.get("X-FileFlow-Token")
-        if not token:
-            token = request.query_params.get("token")
-
-        if not token or not secrets.compare_digest(token, expected_token):
+        host_header = (request.headers.get("host") or "").split(":")[0].lower()
+        if host_header and host_header not in self.ALLOWED_HOSTS:
             return JSONResponse(
-                status_code=401,
-                content={"detail": "Unauthorized: Invalid or missing API token"}
+                status_code=403,
+                content={"detail": "Forbidden: Invalid Host header"}
             )
 
-        return await call_next(request)
+        path = request.url.path
+        if path.startswith("/api/") and os.environ.get("FILEFLOW_DISABLE_AUTH") != "1" and request.method != "OPTIONS":
+            expected_token = get_or_create_api_token()
+            token = request.headers.get("X-FileFlow-Token") or request.headers.get("X-API-Token")
+
+            if not token or not secrets.compare_digest(token, expected_token):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Unauthorized: Invalid or missing API token"}
+                )
+
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
 app.add_middleware(TokenAuthMiddleware)
 
@@ -165,7 +190,7 @@ def browse_folder():
             ctypes.windll.ole32.OleUninitialize()
     except Exception as e:
         print(f"browse_folder error: {e}")
-        return {"path": "", "error": str(e)}
+        return {"path": "", "error": "Failed to open folder dialog"}
 
 @app.post("/api/browse-file")
 def browse_file():
@@ -186,7 +211,7 @@ def browse_file():
         return {"path": ""}
     except Exception as e:
         print(f"browse_file error: {e}")
-        return {"path": "", "error": str(e)}
+        return {"path": "", "error": "Failed to open file dialog"}
 
 # --- Duplicate Finder API ---
 class DuplicateScanRequest(BaseModel):
@@ -201,17 +226,25 @@ class DuplicateDeleteRequest(BaseModel):
 def scan_duplicates(req: DuplicateScanRequest):
     if not os.path.exists(req.folder_path) or not os.path.isdir(req.folder_path):
         raise HTTPException(status_code=400, detail="Folder does not exist or is not a directory")
-    
-    results = DuplicateFinder.scan_folder(req.folder_path, req.recursive)
-    total_wasted = sum(group["size_bytes"] * (group["count"] - 1) for group in results)
-    
-    return {
-        "folder": req.folder_path,
-        "duplicate_groups": results,
-        "total_groups": len(results),
-        "total_wasted_bytes": total_wasted,
-        "total_wasted_formatted": DuplicateFinder._format_size(total_wasted)
-    }
+    if _is_restricted_dir(req.folder_path):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot scan restricted system directory or drive root")
+
+    if not _duplicate_scan_lock.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="A duplicate scan is already in progress")
+
+    try:
+        results = DuplicateFinder.scan_folder(req.folder_path, req.recursive)
+        total_wasted = sum(group["size_bytes"] * (group["count"] - 1) for group in results)
+
+        return {
+            "folder": req.folder_path,
+            "duplicate_groups": results,
+            "total_groups": len(results),
+            "total_wasted_bytes": total_wasted,
+            "total_wasted_formatted": DuplicateFinder._format_size(total_wasted)
+        }
+    finally:
+        _duplicate_scan_lock.release()
 
 @app.post("/api/duplicates/delete")
 def delete_duplicate(req: DuplicateDeleteRequest):
@@ -303,8 +336,10 @@ def list_folders():
 
 @app.post("/api/folders")
 def add_folder(req: FolderRequest):
-    if not os.path.exists(req.path):
+    if not os.path.exists(req.path) or not os.path.isdir(req.path):
         raise HTTPException(status_code=400, detail="Directory path does not exist")
+    if _is_restricted_dir(req.path):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot monitor restricted system directory or drive root")
     db.add_monitored_folder(req.path, req.recursive)
     watcher.watch_folder(req.path, req.recursive)
     return {"success": True}
@@ -327,11 +362,16 @@ def get_update_status(force: bool = False):
 @app.post("/api/open-external")
 def open_external_url(req: OpenUrlRequest):
     raw_url = req.url.strip()
+    if any(ch.isspace() or ord(ch) < 32 for ch in raw_url):
+        raise HTTPException(status_code=400, detail="Invalid URL format")
     parsed = urllib.parse.urlparse(raw_url)
     if parsed.scheme.lower() not in ("http", "https"):
         raise HTTPException(status_code=400, detail="Only HTTP and HTTPS URLs are allowed")
     if not parsed.netloc:
         raise HTTPException(status_code=400, detail="Invalid URL format: missing host")
+    hostname = (parsed.hostname or "").lower()
+    if hostname in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        raise HTTPException(status_code=400, detail="Loopback URLs are not allowed")
 
     import webbrowser
     webbrowser.open(raw_url)
@@ -339,7 +379,7 @@ def open_external_url(req: OpenUrlRequest):
 
 # --- Activity Logs ---
 @app.get("/api/logs", response_model=List[AuditLogEntry])
-def get_logs(limit: int = 100):
+def get_logs(limit: int = Query(100, ge=1, le=1000)):
     return db.get_logs(limit)
 
 @app.delete("/api/logs")
@@ -354,8 +394,10 @@ class TestFileRequest(BaseModel):
 
 @app.post("/api/test-file")
 def test_file(req: TestFileRequest):
-    if not os.path.exists(req.file_path):
-        raise HTTPException(status_code=400, detail="File does not exist")
+    if not os.path.exists(req.file_path) or not os.path.isfile(req.file_path):
+        raise HTTPException(status_code=400, detail="File does not exist or is not a regular file")
+    if _is_restricted_dir(os.path.dirname(req.file_path)):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot inspect files in restricted system directory")
 
     variables = engine.extract_variables(req.file_path)
     rules = [db.get_rule(req.rule_id)] if req.rule_id else db.get_rules()
@@ -442,9 +484,9 @@ if dist_dir and os.path.exists(dist_dir):
         if not dist_dir:
             raise HTTPException(status_code=404, detail="Frontend distribution not found")
 
-        real_dist = os.path.abspath(dist_dir)
+        real_dist = os.path.realpath(dist_dir)
         clean_path = full_path.lstrip("/\\")
-        target = os.path.abspath(os.path.join(real_dist, clean_path))
+        target = os.path.realpath(os.path.join(real_dist, clean_path))
 
         # Enforce strict path canonicalization to prevent path traversal
         try:

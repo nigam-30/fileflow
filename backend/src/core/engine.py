@@ -82,8 +82,8 @@ class RuleEngine:
         elif op == ConditionOperator.MATCHES_REGEX:
             try:
                 target_str = str(target_val)
-                # Cap regex pattern length to prevent excessively complex nested patterns
-                if len(target_str) > 1000:
+                # Cap regex pattern length and reject nested quantifiers to mitigate ReDoS
+                if len(target_str) > 1000 or re.search(r'\([^)]*[+*][^)]*\)[+*?{]', target_str):
                     return False
                 # Limit evaluated text length to first 64 KB to mitigate ReDoS
                 field_str = str(field_val)[:65536]
@@ -92,6 +92,8 @@ class RuleEngine:
                     # Save any named capture groups as dynamic variables safely!
                     groupdict = match.groupdict()
                     for k, v in groupdict.items():
+                        if not re.match(r'^[a-zA-Z0-9_]+$', k):
+                            continue
                         is_reserved = (
                             k in RESERVED_VARIABLE_KEYS
                             or any(k.startswith(p) for p in ("file.", "content.", "pdf.", "image.", "system.", "date."))
@@ -144,7 +146,7 @@ class RuleEngine:
             matched_folder = False
             for folder in rule.monitored_folders:
                 norm_f = os.path.normpath(folder).lower()
-                if file_dir == norm_f or file_dir.startswith(norm_f + os.sep) or file_dir.startswith(norm_f):
+                if file_dir == norm_f or file_dir.startswith(norm_f + os.sep):
                     matched_folder = True
                     break
             if not matched_folder:

@@ -1,0 +1,33 @@
+FileFlow - Privacy Policy & User Agreement
+==========================================
+
+PRIVACY POLICY (100% OFFLINE & LOCAL)
+
+1. Zero Telemetry & Absolute Local Privacy
+FileFlow is an open-source, local-first utility. We do not track you, collect usage metrics, send analytics, or transmit your files over any network. Everything stays strictly on your machine.
+
+2. Data Storage & Ownership
+All rules, monitored folder lists, processed file histories, and execution logs are stored locally in an embedded SQLite database (fileflow.db) located in your local user application data folder (%APPDATA%\FileFlowData). No account, login, or internet connectivity is ever required.
+
+3. Document & File Content
+When FileFlow evaluates file content (such as reading PDF text or image EXIF metadata), parsing occurs entirely within your local process. File data is never sent to third-party APIs or cloud endpoints.
+
+4. Network Access
+FileFlow binds its local API strictly to localhost (127.0.0.1) for internal UI communication. Optional update checks query GitHub Releases only.
+
+------------------------------------------
+
+USER AGREEMENT & SAFETY TERMS
+
+1. Safe Automation & File Protection
+- Safe Recycle Bin Defaults: When configured to delete files, FileFlow routes them through the native Windows Recycle Bin by default so you can restore files if needed.
+- Collision Prevention: Moves and copies default to automatic renaming with counter suffixes to prevent accidental overwriting.
+- Loop Protection: State hashes ensure actions within a monitored folder do not trigger infinite recursive loops.
+
+2. User Responsibility & Custom Scripts
+If you configure rules with custom shell commands or permanent deletion policies (bypassing the Recycle Bin), you are responsible for verifying your commands and testing rules with the built-in Simulator before enabling them.
+
+3. Open Source License
+FileFlow is provided free of charge under the MIT License, without warranty of any kind.
+
+By selecting "I accept the agreement" and continuing installation, you acknowledge and agree to this Privacy Policy and User Agreement.

@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import shutil
 import shlex
@@ -8,18 +9,63 @@ from typing import Dict, Any, Optional, Tuple, List
 from ..core.models import Action, ActionType, CollisionPolicy, AuditLogEntry, LogStatus
 
 CMD_BUILTINS = {"echo", "dir", "type", "copy", "del", "move", "mkdir", "rmdir", "cls", "ren", "rename"}
+CMD_META_CHARS = set('&|<>^()%!\r\n\x00')
+INVALID_FILENAME_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+def _is_restricted_system_path(path: str) -> bool:
+    real_path = os.path.abspath(os.path.realpath(path))
+    restricted_roots = []
+    for env_var in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)"):
+        val = os.environ.get(env_var)
+        if val:
+            restricted_roots.append(val)
+    app_data = os.environ.get("APPDATA")
+    if app_data:
+        restricted_roots.append(os.path.join(app_data, "FileFlowData"))
+    for root in restricted_roots:
+        try:
+            abs_root = os.path.abspath(os.path.realpath(root))
+            if os.path.commonpath([abs_root, real_path]) == abs_root:
+                return True
+        except ValueError:
+            continue
+    return False
 
 class ActionDispatcher:
     @staticmethod
-    def resolve_template(template_str: str, variables: Dict[str, Any]) -> str:
+    def resolve_template(template_str: str, variables: Dict[str, Any], sanitize_path_tokens: bool = False) -> str:
         if not template_str:
             return ""
-        result = template_str
-        for key, val in variables.items():
-            token = f"{{{key}}}"
-            if token in result:
-                result = result.replace(token, str(val))
-        return result
+
+        def _replace(match: re.Match) -> str:
+            key = match.group(1)
+            if key not in variables:
+                return match.group(0)
+            val = str(variables[key])
+            if sanitize_path_tokens:
+                val = val.replace("..", "_").replace("/", "_").replace("\\", "_").replace(":", "_").replace("\x00", "")
+            return val
+
+        return re.sub(r"\{([^{}]+)\}", _replace, template_str)
+
+    @staticmethod
+    def sanitize_filename(filename: str) -> str:
+        """Sanitize a filename so it cannot contain path separators, traversal, or illegal chars."""
+        base = os.path.basename(filename.replace("\\", "/"))
+        base = base.replace("..", "_")
+        base = INVALID_FILENAME_CHARS_RE.sub("_", base).strip(" .")
+        return base
+
+    @staticmethod
+    def ensure_within_dir(base_dir: str, target_path: str) -> str:
+        abs_base = os.path.abspath(os.path.realpath(base_dir))
+        abs_target = os.path.abspath(os.path.realpath(target_path))
+        try:
+            if os.path.commonpath([abs_base, abs_target]) != abs_base:
+                raise ValueError(f"Path traversal blocked: {target_path} escapes {base_dir}")
+        except ValueError as e:
+            raise ValueError(f"Path traversal blocked: {target_path} escapes {base_dir}") from e
+        return os.path.join(os.path.abspath(base_dir), os.path.basename(abs_target))
 
     @staticmethod
     def get_unique_path(target_path: str) -> str:
@@ -70,22 +116,26 @@ class ActionDispatcher:
 
     @classmethod
     def _execute_move(cls, action: Action, source_path: str, variables: Dict[str, Any]) -> Tuple[LogStatus, Optional[str], Optional[str]]:
-        dest_dir = cls.resolve_template(action.destination or "", variables)
+        dest_dir = cls.resolve_template(action.destination or "", variables, sanitize_path_tokens=True)
         if not dest_dir:
             return LogStatus.FAILED, None, "Move destination directory not specified"
         
         dest_dir = os.path.abspath(dest_dir)
+        if _is_restricted_system_path(dest_dir):
+            return LogStatus.FAILED, None, "Blocked: Cannot move files into restricted system directory"
         os.makedirs(dest_dir, exist_ok=True)
 
         filename = os.path.basename(source_path)
         if action.template:
-            filename = cls.resolve_template(action.template, variables)
+            filename = cls.sanitize_filename(cls.resolve_template(action.template, variables))
+            if not filename:
+                return LogStatus.FAILED, None, "Invalid target filename"
             # Ensure extension is preserved if template didn't specify one
             orig_ext = os.path.splitext(source_path)[1]
             if not os.path.splitext(filename)[1] and orig_ext:
                 filename = filename + orig_ext
 
-        target_file = os.path.join(dest_dir, filename)
+        target_file = cls.ensure_within_dir(dest_dir, os.path.join(dest_dir, filename))
 
         # Handle collision
         if os.path.exists(target_file):
@@ -104,21 +154,25 @@ class ActionDispatcher:
 
     @classmethod
     def _execute_copy(cls, action: Action, source_path: str, variables: Dict[str, Any]) -> Tuple[LogStatus, Optional[str], Optional[str]]:
-        dest_dir = cls.resolve_template(action.destination or "", variables)
+        dest_dir = cls.resolve_template(action.destination or "", variables, sanitize_path_tokens=True)
         if not dest_dir:
             return LogStatus.FAILED, None, "Copy destination directory not specified"
 
         dest_dir = os.path.abspath(dest_dir)
+        if _is_restricted_system_path(dest_dir):
+            return LogStatus.FAILED, None, "Blocked: Cannot copy files into restricted system directory"
         os.makedirs(dest_dir, exist_ok=True)
 
         filename = os.path.basename(source_path)
         if action.template:
-            filename = cls.resolve_template(action.template, variables)
+            filename = cls.sanitize_filename(cls.resolve_template(action.template, variables))
+            if not filename:
+                return LogStatus.FAILED, None, "Invalid target filename"
             orig_ext = os.path.splitext(source_path)[1]
             if not os.path.splitext(filename)[1] and orig_ext:
                 filename = filename + orig_ext
 
-        target_file = os.path.join(dest_dir, filename)
+        target_file = cls.ensure_within_dir(dest_dir, os.path.join(dest_dir, filename))
 
         if os.path.exists(target_file):
             if action.collision_policy == CollisionPolicy.SKIP:
@@ -134,13 +188,15 @@ class ActionDispatcher:
         if not action.template:
             return LogStatus.FAILED, None, "Rename template not specified"
 
-        dest_dir = os.path.dirname(source_path)
-        new_name = cls.resolve_template(action.template, variables)
+        dest_dir = os.path.dirname(os.path.abspath(source_path))
+        new_name = cls.sanitize_filename(cls.resolve_template(action.template, variables))
+        if not new_name:
+            return LogStatus.FAILED, None, "Invalid target filename"
         orig_ext = os.path.splitext(source_path)[1]
         if not os.path.splitext(new_name)[1] and orig_ext:
             new_name = new_name + orig_ext
 
-        target_file = os.path.join(dest_dir, new_name)
+        target_file = cls.ensure_within_dir(dest_dir, os.path.join(dest_dir, new_name))
         if target_file == source_path:
             return LogStatus.SKIPPED, source_path, "Filename unchanged"
 
@@ -166,11 +222,14 @@ class ActionDispatcher:
 
     @classmethod
     def _execute_zip(cls, action: Action, source_path: str, variables: Dict[str, Any]) -> Tuple[LogStatus, Optional[str], Optional[str]]:
-        dest_dir = cls.resolve_template(action.destination or os.path.dirname(source_path), variables)
+        dest_dir = cls.resolve_template(action.destination or os.path.dirname(source_path), variables, sanitize_path_tokens=True)
+        dest_dir = os.path.abspath(dest_dir)
+        if _is_restricted_system_path(dest_dir):
+            return LogStatus.FAILED, None, "Blocked: Cannot archive files into restricted system directory"
         os.makedirs(dest_dir, exist_ok=True)
         
-        stem = variables.get("file.stem", "archive")
-        zip_path = os.path.join(dest_dir, f"{stem}.zip")
+        stem = cls.sanitize_filename(str(variables.get("file.stem", "archive"))) or "archive"
+        zip_path = cls.ensure_within_dir(dest_dir, os.path.join(dest_dir, f"{stem}.zip"))
         
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
             zipf.write(source_path, arcname=os.path.basename(source_path))
@@ -199,10 +258,15 @@ class ActionDispatcher:
             if (token.startswith('"') and token.endswith('"')) or (token.startswith("'") and token.endswith("'")):
                 unquoted = token[1:-1]
             resolved = cls.resolve_template(unquoted, variables)
+            if "\x00" in resolved or "\r" in resolved or "\n" in resolved:
+                return LogStatus.FAILED, None, "Blocked: Command argument contains invalid control characters"
             resolved_args.append(resolved)
 
-        # On Windows, wrap cmd builtins (e.g. echo, dir) using cmd.exe /c
+        # On Windows, wrap cmd builtins safely: block shell metacharacters to prevent command injection via cmd.exe /c
         if sys.platform == "win32" and resolved_args and resolved_args[0].lower() in CMD_BUILTINS:
+            for arg in resolved_args[1:]:
+                if any(ch in CMD_META_CHARS for ch in arg):
+                    return LogStatus.FAILED, None, "Blocked: Shell metacharacters are not allowed in builtin command arguments"
             resolved_args = ["cmd.exe", "/c"] + resolved_args
 
         cmd_repr = " ".join(resolved_args)

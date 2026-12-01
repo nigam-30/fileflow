@@ -194,5 +194,65 @@ def test_regex_variable_pollution_and_limits():
         long_pattern = "a" * 1500
         cond_long = Condition(field="file.name", operator=ConditionOperator.MATCHES_REGEX, value=long_pattern)
         assert engine.evaluate_condition(cond_long, variables) is False
+
+        # ReDoS nested quantifier pattern must be rejected safely
+        cond_redos = Condition(field="file.name", operator=ConditionOperator.MATCHES_REGEX, value=r"(a+)+b")
+        assert engine.evaluate_condition(cond_redos, variables) is False
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+def test_dispatcher_path_traversal_and_builtin_injection():
+    tmp = tempfile.mkdtemp(prefix="ff_disp_sec_")
+    try:
+        src_dir = os.path.join(tmp, "src")
+        dest_dir = os.path.join(tmp, "dest")
+        os.makedirs(src_dir, exist_ok=True)
+        os.makedirs(dest_dir, exist_ok=True)
+
+        src_file = os.path.join(src_dir, "doc.txt")
+        with open(src_file, "w") as f:
+            f.write("hello")
+
+        # Attempt path traversal via template in rename/move
+        action_move = Action(type=ActionType.MOVE, destination=dest_dir, template="../../escaped.txt")
+        status, target, _ = ActionDispatcher.execute(action_move, src_file, {"file.name": "doc.txt"})
+        assert status.value == "success"
+        assert target is not None
+        assert os.path.commonpath([os.path.abspath(dest_dir), os.path.abspath(target)]) == os.path.abspath(dest_dir)
+        assert not os.path.exists(os.path.join(tmp, "escaped.txt"))
+
+        # Attempt cmd.exe builtin injection via echo {file.name}
+        action_cmd = Action(type=ActionType.RUN_COMMAND, command="echo {file.name}")
+        status_cmd, _, details_cmd = ActionDispatcher.execute(
+            action_cmd, target, {"file.name": "doc & calc.exe.txt"}
+        )
+        assert status_cmd.value == "failed"
+        assert "Blocked" in details_cmd
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+def test_dns_rebinding_query_token_and_security_headers(api_client):
+    client, token = api_client
+
+    # 1. Host header DNS rebinding must be blocked with 403
+    res_evil_host = client.get("/api/rules", headers={"Host": "evil.attacker.com", "X-FileFlow-Token": token})
+    assert res_evil_host.status_code == 403
+
+    # 2. Query parameter token on /api/* must be rejected with 401
+    res_query_tok = client.get(f"/api/rules?token={token}")
+    assert res_query_tok.status_code == 401
+
+    # 3. Security headers must be present
+    res_ok = client.get("/api/rules", headers={"X-FileFlow-Token": token})
+    assert res_ok.status_code == 200
+    assert res_ok.headers.get("x-content-type-options") == "nosniff"
+    assert res_ok.headers.get("x-frame-options") == "DENY"
+    assert res_ok.headers.get("referrer-policy") == "no-referrer"
+
+    # 4. Loopback URL in /api/open-external must be rejected
+    res_loopback = client.post(
+        "/api/open-external",
+        json={"url": "http://127.0.0.1:8765/api/rules"},
+        headers={"X-FileFlow-Token": token}
+    )
+    assert res_loopback.status_code == 400

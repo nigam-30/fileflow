@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Rule, Condition, Action, MatchMode, ConditionOperator, ActionType, CollisionPolicy } from '../types';
-import { X, Plus, Trash2, FolderSearch, Sparkles, Folder } from 'lucide-react';
+import { X, Plus, Trash2, FolderSearch, Folder } from 'lucide-react';
 import { openFolderPicker } from '../utils/filePicker';
 
 interface RuleBuilderModalProps {
@@ -77,8 +77,7 @@ export const RuleBuilderModal: React.FC<RuleBuilderModalProps> = ({
       setConditions([{ field: 'file.extension', operator: 'equals', value: 'pdf' }]);
       setActions([{ 
         type: 'move', 
-        destination: 'D:/Documents/Organized/{file.created_year}/', 
-        template: '{file.created_date}_{file.name}',
+        destination: 'D:/Documents/Organized/', 
         collision_policy: 'rename_with_counter' 
       }]);
     }
@@ -422,50 +421,38 @@ export const RuleBuilderModal: React.FC<RuleBuilderModalProps> = ({
                   </div>
 
                   {(act.type === 'move' || act.type === 'copy' || act.type === 'zip') && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div className="relative">
-                        <label className="text-[11px] text-neutral-500 font-medium">Destination Folder</label>
-                        <div className="flex gap-1">
-                          <input
-                            type="text"
-                            value={act.destination || ''}
-                            onChange={(e) => handleUpdateAction(idx, 'destination', e.target.value)}
-                            placeholder="e.g. D:/Sorted/{file.created_year}/"
-                            className="flex-1 px-2.5 py-1.5 bg-white dark:bg-black border border-neutral-300 dark:border-neutral-800 rounded-md text-xs text-neutral-800 dark:text-neutral-200"
-                          />
-                          <button
-                            type="button"
-                            disabled={isBrowsingDest === idx}
-                            onClick={() => handleBrowseDestination(idx)}
-                            className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white rounded text-xs font-medium transition shadow-sm"
-                            title="Browse destination folder"
-                          >
-                            <FolderSearch className="w-3.5 h-3.5" />
-                            <span>{isBrowsingDest === idx ? 'Opening...' : 'Browse...'}</span>
-                          </button>
-                        </div>
-                      </div>
-                      <div>
-                        <label className="text-[11px] text-neutral-500 font-medium">Rename Template (Optional)</label>
+                    <div className="relative">
+                      <label className="text-[11px] text-neutral-500 font-medium">Destination Folder</label>
+                      <div className="flex gap-1">
                         <input
                           type="text"
-                          value={act.template || ''}
-                          onChange={(e) => handleUpdateAction(idx, 'template', e.target.value)}
-                          placeholder="e.g. {file.created_date}_{file.name}"
-                          className="w-full px-2.5 py-1.5 bg-white dark:bg-black border border-neutral-300 dark:border-neutral-800 rounded-md text-xs text-neutral-800 dark:text-neutral-200"
+                          value={act.destination || ''}
+                          onChange={(e) => handleUpdateAction(idx, 'destination', e.target.value)}
+                          placeholder="e.g. D:/Sorted/"
+                          className="flex-1 px-2.5 py-1.5 bg-white dark:bg-black border border-neutral-300 dark:border-neutral-800 rounded-md text-xs text-neutral-800 dark:text-neutral-200"
                         />
+                        <button
+                          type="button"
+                          disabled={isBrowsingDest === idx}
+                          onClick={() => handleBrowseDestination(idx)}
+                          className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white rounded text-xs font-medium transition shadow-sm"
+                          title="Browse destination folder"
+                        >
+                          <FolderSearch className="w-3.5 h-3.5" />
+                          <span>{isBrowsingDest === idx ? 'Opening...' : 'Browse...'}</span>
+                        </button>
                       </div>
                     </div>
                   )}
 
                   {act.type === 'rename' && (
                     <div>
-                      <label className="text-[11px] text-neutral-500 font-medium">New Name Template</label>
+                      <label className="text-[11px] text-neutral-500 font-medium">New Filename</label>
                       <input
                         type="text"
                         value={act.template || ''}
                         onChange={(e) => handleUpdateAction(idx, 'template', e.target.value)}
-                        placeholder="e.g. {file.created_date}_{file.stem}"
+                        placeholder="e.g. renamed_file"
                         className="w-full px-2.5 py-1.5 bg-white dark:bg-black border border-neutral-300 dark:border-neutral-800 rounded-md text-xs text-neutral-800 dark:text-neutral-200"
                       />
                     </div>
@@ -485,15 +472,6 @@ export const RuleBuilderModal: React.FC<RuleBuilderModalProps> = ({
                   )}
                 </div>
               ))}
-            </div>
-          </div>
-
-          {/* Tokens Hint */}
-          <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-xs text-blue-800 dark:text-blue-300 flex items-start space-x-2">
-            <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold">Dynamic Tokens:</span>{' '}
-              <code>{"{file.name}"}</code>, <code>{"{file.stem}"}</code>, <code>{"{file.extension}"}</code>, <code>{"{file.created_date}"}</code>, <code>{"{file.created_year}"}</code>, plus any regex capture group names!
             </div>
           </div>
 

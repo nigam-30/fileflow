@@ -18,4 +18,4 @@ def test_check_for_updates_structure():
     assert "latest_version" in res
     assert "download_url" in res
     assert "release_url" in res
-    assert res["current_version"] == "1.0.3"
+    assert res["current_version"] == "1.0.4"

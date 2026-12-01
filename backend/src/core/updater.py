@@ -3,7 +3,7 @@ import json
 import urllib.request
 from typing import Dict, Any, Optional
 
-CURRENT_VERSION = "1.0.3"
+CURRENT_VERSION = "1.0.4"
 GITHUB_REPO = "nigam-30/fileflow"
 CACHE_DURATION_SECONDS = 3600 * 2  # 2 hours cache
 
@@ -47,12 +47,17 @@ def check_for_updates(force: bool = False) -> Dict[str, Any]:
                 update_available = latest_parsed > current_parsed
 
                 # Find installer asset if available
-                download_url = payload.get("html_url", "")
+                default_releases_url = f"https://github.com/{GITHUB_REPO}/releases"
+                raw_release_url = payload.get("html_url", "")
+                release_url = raw_release_url if str(raw_release_url).startswith("https://github.com/") else default_releases_url
+                download_url = release_url
                 assets = payload.get("assets", [])
                 for a in assets:
                     name = a.get("name", "").lower()
                     if name.endswith(".exe") and "setup" in name:
-                        download_url = a.get("browser_download_url", download_url)
+                        cand_url = a.get("browser_download_url", "")
+                        if str(cand_url).startswith(("https://github.com/", "https://objects.githubusercontent.com/")):
+                            download_url = cand_url
                         break
 
                 result = {
@@ -61,7 +66,7 @@ def check_for_updates(force: bool = False) -> Dict[str, Any]:
                     "latest_version": latest_tag.lstrip("v"),
                     "release_name": payload.get("name") or latest_tag,
                     "release_notes": payload.get("body", ""),
-                    "release_url": payload.get("html_url", ""),
+                    "release_url": release_url,
                     "download_url": download_url,
                     "published_at": payload.get("published_at", "")
                 }

@@ -2,7 +2,7 @@
 ; Compiles FileFlow into a single setup.exe installer with complete uninstallation support
 
 #define MyAppName "FileFlow"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "FileFlow Open Source"
 #define MyAppURL "https://github.com/nigam-30/fileflow"
 #define MyAppExeName "FileFlow.exe"
@@ -29,6 +29,7 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 CloseApplications=yes
 CloseApplicationsFilter=FileFlow.exe
+LicenseFile=PRIVACY_AND_TERMS.txt
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -56,6 +57,59 @@ Type: filesandordirs; Name: "{app}"
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  LicensePageInitialized: Boolean;
+  DeclinedLicense: Boolean;
+
+procedure OnLicenseNotAcceptedClick(Sender: TObject);
+begin
+  if LicensePageInitialized and WizardForm.LicenseNotAcceptedRadio.Checked then
+  begin
+    MsgBox('Sorry, you did not agree to the FileFlow Privacy Policy and User Agreement, so the installer will now close.' + #13#10 + #13#10 +
+           'If you would like to install and use FileFlow, please restart the installer and accept our terms.',
+           mbInformation, MB_OK);
+    DeclinedLicense := True;
+    WizardForm.Close;
+  end;
+end;
+
+procedure InitializeWizard();
+begin
+  LicensePageInitialized := False;
+  DeclinedLicense := False;
+  WizardForm.LicenseNotAcceptedRadio.OnClick := @OnLicenseNotAcceptedClick;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpLicense then
+  begin
+    LicensePageInitialized := True;
+    WizardForm.NextButton.Enabled := WizardForm.LicenseAcceptedRadio.Checked;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpLicense then
+  begin
+    if not WizardForm.LicenseAcceptedRadio.Checked then
+    begin
+      Result := False;
+    end;
+  end;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if DeclinedLicense then
+  begin
+    Confirm := False;
+    Cancel := True;
+  end;
+end;
+
 // Close FileFlow if running before uninstall starts
 function InitializeUninstall(): Boolean;
 var

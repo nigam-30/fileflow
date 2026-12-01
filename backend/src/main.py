@@ -230,7 +230,7 @@ def main():
                 else:
                     if tray_icon:
                         tray_icon.notify(
-                            "You are running the latest version of FileFlow (v1.0.3).",
+                            "You are running the latest version of FileFlow (v1.0.4).",
                             "Up to Date"
                         )
             except Exception as e:

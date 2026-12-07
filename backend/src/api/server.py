@@ -217,6 +217,7 @@ def browse_file():
 class DuplicateScanRequest(BaseModel):
     folder_path: str
     recursive: bool = True
+    verify_binary: bool = False
 
 class DuplicateDeleteRequest(BaseModel):
     file_path: str
@@ -233,7 +234,7 @@ def scan_duplicates(req: DuplicateScanRequest):
         raise HTTPException(status_code=429, detail="A duplicate scan is already in progress")
 
     try:
-        results = DuplicateFinder.scan_folder(req.folder_path, req.recursive)
+        results = DuplicateFinder.scan_folder(req.folder_path, req.recursive, verify_binary=req.verify_binary)
         total_wasted = sum(group["size_bytes"] * (group["count"] - 1) for group in results)
 
         return {

@@ -25,7 +25,12 @@ def test_duplicate_finder_exact_duplicates(temp_dup_dir):
     assert len(results) == 1
     assert results[0]["count"] == 2
     assert results[0]["size_bytes"] == len(content)
-    assert "SHA-256 + Bit-for-Bit" in results[0]["verification_method"]
+    assert "SHA-256" in results[0]["verification_method"]
+
+    # Explicit Stage 4 bit-for-bit verification mode
+    verified_results = DuplicateFinder.scan_folder(temp_dup_dir, recursive=False, verify_binary=True)
+    assert len(verified_results) == 1
+    assert "SHA-256 + Bit-for-Bit" in verified_results[0]["verification_method"]
 
 def test_duplicate_finder_same_size_different_content(temp_dup_dir):
     # Create two files with the exact same byte length but different bytes
@@ -62,3 +67,13 @@ def test_duplicate_finder_same_head_different_tail(temp_dup_dir):
     results = DuplicateFinder.scan_folder(temp_dup_dir, recursive=False)
     # Should NOT find any duplicates!
     assert len(results) == 0
+
+
+def test_duplicate_finder_resets_scanned_cache(temp_dup_dir):
+    stale_path = os.path.join(temp_dup_dir, "stale.txt")
+    DuplicateFinder.record_scanned_duplicates([stale_path])
+    assert DuplicateFinder.is_known_duplicate(stale_path) is True
+
+    # New scan with no duplicates should clear stale entries
+    DuplicateFinder.scan_folder(temp_dup_dir, recursive=False)
+    assert DuplicateFinder.is_known_duplicate(stale_path) is False

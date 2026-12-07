@@ -1,6 +1,7 @@
 import os
 import re
-from typing import List, Dict, Any, Optional
+from functools import lru_cache
+from typing import List, Dict, Any, Optional, Set
 from datetime import datetime, timedelta
 from .models import Rule, Condition, ConditionOperator, MatchMode, Action, ActionType, AuditLogEntry, LogStatus
 from .database import Database
@@ -21,15 +22,60 @@ RESERVED_VARIABLE_KEYS = {
     "image.iso", "image.format"
 }
 
+TEMPLATE_TOKEN_RE = re.compile(r"\{([^{}]+)\}")
+
+
+@lru_cache(maxsize=256)
+def _compile_regex(pattern: str) -> re.Pattern:
+    return re.compile(pattern, re.IGNORECASE)
+
+
 class RuleEngine:
     def __init__(self, db: Database):
         self.db = db
+        self.system_extractor = SystemExtractor()
+        self.text_extractor = TextExtractor()
+        self.pdf_extractor = PdfExtractor()
+        self.media_extractor = MediaExtractor()
         self.extractors = [
-            SystemExtractor(),
-            TextExtractor(),
-            PdfExtractor(),
-            MediaExtractor()
+            self.system_extractor,
+            self.text_extractor,
+            self.pdf_extractor,
+            self.media_extractor
         ]
+
+    def _get_required_extractors(self, rule: Rule) -> List[Any]:
+        """Returns only the extractors whose fields are referenced by the rule."""
+        referenced: Set[str] = {c.field for c in rule.conditions if c.field}
+        for action in rule.actions:
+            for attr in (
+                action.destination,
+                action.template,
+                action.command,
+                action.notification_title,
+                action.notification_message,
+            ):
+                if attr:
+                    referenced.update(TEMPLATE_TOKEN_RE.findall(attr))
+
+        extractors: List[Any] = [self.system_extractor]
+        if any(f.startswith(("content.", "pdf.")) for f in referenced):
+            extractors.append(self.text_extractor)
+            extractors.append(self.pdf_extractor)
+        if any(f.startswith("image.") for f in referenced):
+            extractors.append(self.media_extractor)
+        return extractors
+
+    @staticmethod
+    def _matches_monitored_folders(rule: Rule, parent_dir: str) -> bool:
+        if not rule.monitored_folders:
+            return True
+        file_dir = os.path.normpath(parent_dir).lower()
+        for folder in rule.monitored_folders:
+            norm_f = os.path.normpath(folder).lower()
+            if file_dir == norm_f or file_dir.startswith(norm_f + os.sep):
+                return True
+        return False
 
     def extract_variables(self, file_path: str) -> Dict[str, Any]:
         variables: Dict[str, Any] = {}
@@ -87,7 +133,7 @@ class RuleEngine:
                     return False
                 # Limit evaluated text length to first 64 KB to mitigate ReDoS
                 field_str = str(field_val)[:65536]
-                match = re.search(target_str, field_str, re.IGNORECASE)
+                match = _compile_regex(target_str).search(field_str)
                 if match:
                     # Save any named capture groups as dynamic variables safely!
                     groupdict = match.groupdict()
@@ -137,20 +183,12 @@ class RuleEngine:
         if not rule.enabled:
             return False
 
+        # Filter by monitored folders if specified
+        if not self._matches_monitored_folders(rule, variables.get("file.parent_path", "")):
+            return False
+
         if not rule.conditions:
             return True  # A rule with no conditions matches all files
-
-        # Filter by monitored folders if specified
-        if rule.monitored_folders:
-            file_dir = os.path.normpath(variables.get("file.parent_path", "")).lower()
-            matched_folder = False
-            for folder in rule.monitored_folders:
-                norm_f = os.path.normpath(folder).lower()
-                if file_dir == norm_f or file_dir.startswith(norm_f + os.sep):
-                    matched_folder = True
-                    break
-            if not matched_folder:
-                return False
 
         results = [self.evaluate_condition(c, variables) for c in rule.conditions]
 
@@ -171,20 +209,37 @@ class RuleEngine:
         mtime = stat.st_mtime
         logs: List[AuditLogEntry] = []
 
+        # Cache extracted metadata per path across rules to avoid re-parsing files
+        cached_vars: Dict[str, Any] = {}
+        ran_extractors: Set[type] = set()
+
         for rule in rules:
+            if not rule.enabled:
+                continue
+
             if not os.path.exists(current_path):
                 break
+
+            # Pre-filter by monitored folders before extraction or DB lookups
+            if not self._matches_monitored_folders(rule, os.path.dirname(current_path)):
+                continue
 
             # Avoid re-processing the same file modification with the same rule
             if self.db.is_recently_processed(current_path, mtime, rule.id):
                 continue
 
-            # Extract full variables (cloned per rule)
-            variables = self.extract_variables(current_path)
+            # Lazily extract and cache only the extractors required by this rule
+            for extractor in self._get_required_extractors(rule):
+                ext_type = type(extractor)
+                if ext_type not in ran_extractors:
+                    if extractor.can_handle(current_path):
+                        cached_vars.update(extractor.extract(current_path))
+                    ran_extractors.add(ext_type)
+
+            # Clone cached variables per rule so regex capture groups stay isolated
+            variables = dict(cached_vars)
 
             if self.matches_rule(rule, variables):
-                rule_matched = True
-                
                 # Execute actions in sequence
                 for action in rule.actions:
                     status, dest_path, details = ActionDispatcher.execute(action, current_path, variables)
@@ -201,9 +256,13 @@ class RuleEngine:
                     self.db.add_log(log_entry)
                     logs.append(log_entry)
 
-                    # Update current path if moved or renamed
+                    # Update current path if moved or renamed and invalidate path cache
                     if dest_path and status == LogStatus.SUCCESS and action.type in [ActionType.MOVE, ActionType.RENAME]:
                         current_path = dest_path
+                        if os.path.exists(current_path):
+                            mtime = os.stat(current_path).st_mtime
+                        cached_vars.clear()
+                        ran_extractors.clear()
 
                     # If file deleted or recycled, stop remaining actions
                     if not os.path.exists(current_path):

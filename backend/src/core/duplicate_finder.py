@@ -93,35 +93,45 @@ class DuplicateFinder:
             return False
 
     @classmethod
-    def scan_folder(cls, folder_path: str, recursive: bool = True) -> List[Dict[str, Any]]:
+    def scan_folder(
+        cls,
+        folder_path: str,
+        recursive: bool = True,
+        verify_binary: bool = False,
+    ) -> List[Dict[str, Any]]:
         """
         Scans a folder and returns confirmed duplicate file groups using
-        a high-performance 4-stage progressive filtering pipeline:
-          Stage 1: Exact File Size grouping (filters out 99% of unique files instantly)
+        a progressive filtering pipeline:
+          Stage 1: Exact File Size grouping via os.scandir (filters unique sizes)
           Stage 2: Head + Tail Dual Partial Hash (rapid weed-out without full disk reads)
           Stage 3: Full SHA-256 Cryptographic Checksum (in parallel across CPU threads)
-          Stage 4: Bit-for-Bit Direct Binary Verification
+          Stage 4 (optional): Bit-for-Bit Direct Binary Verification
         """
         if not os.path.exists(folder_path) or not os.path.isdir(folder_path):
             return []
 
-        # --- Stage 1: Group files by exact byte size ---
+        cls._scanned_duplicates.clear()
+
+        # --- Stage 1: Group files by exact byte size using os.scandir ---
         size_groups: Dict[int, List[str]] = {}
-        for root, dirs, files in os.walk(folder_path):
-            # Prune ignored system/cache folders
-            dirs[:] = [d for d in dirs if d.lower() not in IGNORE_DIRS]
-
-            for file in files:
-                full_path = os.path.join(root, file)
-                try:
-                    size = os.path.getsize(full_path)
-                    if size > 0:  # Skip 0-byte files
-                        size_groups.setdefault(size, []).append(full_path)
-                except (IOError, OSError, PermissionError):
-                    continue
-
-            if not recursive:
-                break
+        dirs_to_visit: List[str] = [folder_path]
+        while dirs_to_visit:
+            current_dir = dirs_to_visit.pop()
+            try:
+                with os.scandir(current_dir) as entries:
+                    for entry in entries:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                if recursive and entry.name.lower() not in IGNORE_DIRS:
+                                    dirs_to_visit.append(entry.path)
+                            elif entry.is_file(follow_symlinks=False):
+                                size = entry.stat(follow_symlinks=False).st_size
+                                if size > 0:  # Skip 0-byte files
+                                    size_groups.setdefault(size, []).append(entry.path)
+                        except (IOError, OSError, PermissionError):
+                            continue
+            except (IOError, OSError, PermissionError):
+                continue
 
         # Filter only sizes with 2 or more files
         candidate_size_groups = {s: paths for s, paths in size_groups.items() if len(paths) > 1}
@@ -169,13 +179,17 @@ class DuplicateFinder:
 
             for f_hash, matches in full_hash_groups.items():
                 if len(matches) > 1:
-                    # --- Stage 4: Bit-for-Bit binary verification ---
-                    # Anchor against the first file and confirm every other file matches bit-for-bit
-                    primary = matches[0]
-                    verified_matches = [primary]
-                    for other in matches[1:]:
-                        if cls.verify_byte_for_byte(primary, other):
-                            verified_matches.append(other)
+                    if verify_binary:
+                        # --- Stage 4 (optional): Bit-for-Bit binary verification ---
+                        primary = matches[0]
+                        verified_matches = [primary]
+                        for other in matches[1:]:
+                            if cls.verify_byte_for_byte(primary, other):
+                                verified_matches.append(other)
+                        verification_label = "SHA-256 + Bit-for-Bit Binary Verified"
+                    else:
+                        verified_matches = matches
+                        verification_label = "SHA-256 + Size Verified"
 
                     if len(verified_matches) > 1:
                         files_info = []
@@ -202,7 +216,7 @@ class DuplicateFinder:
                                 "size_formatted": cls._format_size(size_bytes),
                                 "count": len(files_info),
                                 "files": files_info,
-                                "verification_method": "SHA-256 + Bit-for-Bit Binary Verified"
+                                "verification_method": verification_label
                             })
 
         # Sort by total wasted space descending
